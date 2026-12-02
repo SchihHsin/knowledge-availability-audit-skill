@@ -22,7 +22,7 @@ This skill packages the single-point rubric audit workflow used to score archive
 ## Two-Layer Audit Procedure
 
 ### Layer 1: Deterministic Log-Derived Indicators (`M1`, `M2`, `M5`, `M8`)
-Compute deterministically from the recorded search/fetch ledger and the frozen official-domain ownership table (`cann-official-ownership-ledger.md` and official CUDA/PyTorch domains):
+Compute deterministically using `scripts/point_math.py` from the recorded search/fetch ledger and the frozen official-domain ownership table (`cann-official-ownership-ledger.md` and official CUDA/PyTorch domains):
 - **M1 (Official discoverability, 1–5):** First top-5 hit of an official domain across search rounds (`5` = round 1 rank 1; `4` = round 1 ranks 2–5; `3` = round 2 top 5; `2` = round ≥ 3 top 5; `1` = no relevant official hit within budget).
 - **M2 (Official fetchability, 1–5):** Equal-weight mean across URL-deduplicated fetched official pages (`5` = direct body with no observed defect; `4` = direct body with observed truncation/defect; `3` = excerpt/summary; `2` = title/navigation/metadata shell; `1` = error, empty, or wrong target).
 - **M5 (Secondary coverage, 1–5):** Count of distinct, deduplicated task-relevant third-party content groups within budget (`5` = ≥ 6 groups; `4` = 4–5; `3` = 2–3; `2` = 1; `1` = 0).
@@ -56,7 +56,7 @@ Emit one JSON record per episode (`assessment.json`) containing for each indicat
 }
 ```
 
-Before accepting any `assessment.json`, verify automatically:
+Before accepting any `assessment.json`, run `python3 -B scripts/validate_point_assessment.py` to verify automatically:
 1. All 10 indicators (`M1`–`M10`) conform to the six-state schema and task applicability constraints.
 2. Every `quote` matches a verbatim substring of the referenced `event_id` in the archived log (`0` fabricated quotes).
 3. Deterministic indicators (`M1`, `M2`, `M5`, `M8`) match script-computed values exactly.
