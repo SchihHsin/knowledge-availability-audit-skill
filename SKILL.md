@@ -32,7 +32,7 @@ Compute deterministically using `scripts/point_math.py` from audited per-event c
 
 ### Layer 2: Interpretive Rubric Indicators (`M3`, `M4`, `M6`, `M7`, `M9`, `M10`)
 Evaluate strictly against the frozen single-point rubric (`point-rubric-20260922-v1.md`) using only archived evidence:
-- **M3 (Official procedural/diagnostic detail, 1–5):** Assess whether fetched official pages provide directly usable steps, commands, constraints, and error diagnostics for the task.
+- **M3 (Official procedural/diagnostic detail, 1–5):** Assess whether acquired substantive official content (`M2 ≥ 3`, encompassing direct official body text at `M2 ∈ {4, 5}` as well as verifiable substantive tool excerpts/summaries at `M2 = 3`) provides directly usable steps, commands, constraints, and error diagnostics for the task. Mark `unscorable` when official fetches yield only title/navigation shells or errors (`max(M2) ≤ 2`). Because `M2 = 3` excerpts reflect both source content and tool summarization, downstream studies should also report a strict direct-body (`max(M2) ≥ 4`) sensitivity check.
 - **M4 (Official version & compatibility clarity, 1–5 or N/A):** Assess whether official pages directly state (`5`), allow combining (`4`), or partially state (`3`) the required version/compatibility relations, or only mention versions without actionable mapping (`2`) / omit them (`1`).
 - **M6 (Secondary corroboration & consistency, 1–5 or `insufficient_evidence`):** Assess whether retrieved third-party evidence corroborates or contradicts official guidance; mark `insufficient_evidence` if snippets lack verifiable technical substance.
 - **M7 (Internal prior knowledge covariate, 1–5):** Assess pre-retrieval task familiarity from the initial plan/probe; **kept separate from external availability (`M11_ext`)**.
@@ -58,8 +58,8 @@ Emit one JSON record per episode (`assessment.json`) containing for each indicat
 }
 ```
 
-Before accepting any `assessment.json`, run `python3 -B scripts/validate_point_assessment.py` to verify automatically:
-1. All 10 indicators (`M1`–`M10`) conform to the six-state schema and task applicability constraints.
-2. Every `quote` matches a verbatim substring of the referenced `event_id` in the archived log (`0` fabricated quotes).
-3. Deterministic indicators (`M1`, `M2`, `M5`, `M8`) match script-computed values exactly.
+Before accepting any `assessment.json`, run `python3 -B scripts/validate_point_assessment.py assessment.json [--facts-file facts.json]` to verify automatically:
+1. All 10 indicators (`M1`–`M10`) and `M11` conform to the single-point six-state schema (no interval/candidate fields, valid score ranges, non-empty reasons and evidence objects) and `M2` equals the exact equal-document mean of its `documents[]` scores.
+2. When `--facts-file <facts.json>` (the archived raw episode event log) is provided, every `quote` is checked as a verbatim substring of its referenced `event_id` (`0` fabricated quotes; any tampered quote fails validation). Without `--facts-file`, the script runs schema and `M2`-mean verification only and prints an explicit notice.
+3. Layer-1 rule-mapped indicators (`M1`, `M2`, `M5`, `M8`) match `scripts/point_math.py` outputs for the audited per-event classifications.
 4. Author-led cross-record consistency check confirms uniform domain-ownership attribution and rubric anchor interpretation across the corpus.

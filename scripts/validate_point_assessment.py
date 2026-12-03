@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Validate point-assessment structure and M2's equal-document mean.
+"""Validate point-assessment structure, M2's equal-document mean, and (optionally) verbatim evidence quotes.
 
-This does not verify quotation authenticity, technical meaning, or M11's formula.
+By default, performs offline schema validation and M2 arithmetic checks.
+When --facts-file <facts.json> is provided, also verifies that every evidence quote
+appears verbatim as a substring in the referenced event's raw text/payload.
 Observation/channel-state objects retain facts and unknowns; their meaning is not
 validated here and they must not be used to introduce new score intervals.
 No network, model calls, or assessment-file writes are performed.
@@ -239,14 +241,91 @@ def validate_assessment(data):
     return errors
 
 
+def _index_facts_events(facts_data):
+    """Build a mapping from event_id -> searchable raw text from a facts/events JSON."""
+    events = {}
+    if isinstance(facts_data, dict):
+        if isinstance(facts_data.get("events"), list):
+            for ev in facts_data["events"]:
+                if isinstance(ev, dict):
+                    eid = ev.get("event_id") or ev.get("id")
+                    if isinstance(eid, str) and eid:
+                        events[eid] = json.dumps(ev, ensure_ascii=False)
+                        for field in ("text", "content", "body", "output", "snippet", "raw", "result"):
+                            val = ev.get(field)
+                            if isinstance(val, str):
+                                events[eid] += "\n" + val
+        elif isinstance(facts_data.get("events"), dict):
+            for eid, ev in facts_data["events"].items():
+                events[str(eid)] = ev if isinstance(ev, str) else json.dumps(ev, ensure_ascii=False)
+        else:
+            for eid, ev in facts_data.items():
+                events[str(eid)] = ev if isinstance(ev, str) else json.dumps(ev, ensure_ascii=False)
+    elif isinstance(facts_data, list):
+        for ev in facts_data:
+            if isinstance(ev, dict):
+                eid = ev.get("event_id") or ev.get("id")
+                if isinstance(eid, str) and eid:
+                    events[eid] = json.dumps(ev, ensure_ascii=False)
+    return events
+
+
+def verify_verbatim_quotes(data, facts_data):
+    """Verify every evidence item's quote is a verbatim substring of its referenced event."""
+    errors = []
+    events = _index_facts_events(facts_data)
+    metrics = data.get("metrics") if isinstance(data, dict) else None
+    if not isinstance(metrics, dict):
+        return errors
+    for name in METRICS:
+        metric = metrics.get(name)
+        if not isinstance(metric, dict):
+            continue
+        evidence = metric.get("evidence")
+        if not isinstance(evidence, list):
+            continue
+        for idx, item in enumerate(evidence):
+            if not isinstance(item, dict):
+                continue
+            eid = item.get("event_id")
+            quote = item.get("quote")
+            if not isinstance(eid, str) or not isinstance(quote, str):
+                continue
+            if eid not in events:
+                errors.append(
+                    f"$.metrics.{name}.evidence[{idx}].event_id: {eid!r} not found in facts file"
+                )
+            elif quote not in events[eid]:
+                errors.append(
+                    f"$.metrics.{name}.evidence[{idx}].quote: not a verbatim substring of event {eid!r}"
+                )
+    return errors
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="+", type=Path, help="assessment JSON files")
+    parser.add_argument(
+        "--facts-file",
+        type=Path,
+        default=None,
+        help="Optional raw facts/events JSON for verbatim quote-substring verification",
+    )
     args = parser.parse_args(argv)
+    facts_data = None
+    if args.facts_file is not None:
+        try:
+            facts_data = load_assessment(args.facts_file)
+        except (OSError, ValueError) as exc:
+            print(f"FAIL --facts-file {args.facts_file}: {exc}", file=sys.stderr)
+            return 1
     failed = False
     for path in args.files:
         try:
-            errors = validate_assessment(load_assessment(path))
+            assessment = load_assessment(path)
+            errors = validate_assessment(assessment)
+            if facts_data is not None:
+                errors.extend(verify_verbatim_quotes(assessment, facts_data))
         except (OSError, ValueError) as exc:
             errors = [str(exc)]
         if errors:
@@ -255,7 +334,8 @@ def main(argv=None):
             for error in errors:
                 print(f"  {error}", file=sys.stderr)
         else:
-            print(f"PASS {path} (structure and M2 mean only)")
+            mode = "structure, M2 mean, and verbatim quotes" if facts_data is not None else "structure and M2 mean only; pass --facts-file for verbatim quote check"
+            print(f"PASS {path} ({mode})")
     return 1 if failed else 0
 
 
