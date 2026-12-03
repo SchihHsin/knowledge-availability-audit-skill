@@ -10,13 +10,14 @@ This skill packages the single-point rubric audit workflow used to score archive
 ## Hard Constraints
 
 1. **Evidence-only scoring (blind to external prior guesses):** Score strictly against the archived episode log (`facts.json` / frozen retrieval & response packet). Never fill in missing official documentation or untested commands from parametric memory.
-2. **Mandatory verbatim quote citations:** Every numeric score or non-numeric status for M1–M10 must include at least one exact, verbatim substring (`quote`) anchored to a recorded event ID (`event_id`) in the archived log.
-3. **Strict non-imputation:** Never impute missing or unverified evidence to `0` or a default score. Use the explicit six-state schema:
+2. **Mandatory verbatim quote citations (with schema-defined exceptions):** Every numeric (`scored`) indicator in `M1`–`M7`, `M9`, and `M10` must include at least one exact, verbatim substring (`quote`) anchored to a recorded event ID (`event_id`) in the archived log. Consistent with `scripts/validate_point_assessment.py`, three explicit exceptions are permitted: `M8` may cite `event_refs` (dispatched tool-call IDs), `M11` may cite `derived_from` (`M1`–`M8`), and non-numeric statuses (`not_applicable`, `blocked`, `needs_review`, `unscorable`, `not_assessed`) may omit `evidence` quotes when justified in `reason`.
+3. **Strict non-imputation:** Never impute missing or unverified evidence to `0` or a default score. Use the exact six-state JSON schema enforced by `scripts/validate_point_assessment.py`:
    - `scored` (integer 1–5, or equal-weight mean for M2)
-   - `not_applicable` (e.g., M4/M9/M10 on conceptual control tasks)
-   - `insufficient_evidence` (e.g., third-party snippets contain only titles/intros so M6 cannot be verified)
-   - `needs_review` / `audited_unresolved` (ambiguous domain ownership or unresolved edge case)
-   - `unscorable` (missing prerequisite log fields)
+   - `not_applicable` (e.g., M4/M9/M10 on conceptual control tasks, or M6 with zero third-party candidates)
+   - `unscorable` (referred to in prose as `insufficient_evidence`, e.g., third-party snippets contain only titles/intros so M6 cannot be verified, or `max(M2) <= 2` for M3)
+   - `needs_review` (referred to in prose as `audited_unresolved`, e.g., ambiguous domain ownership or unresolved edge case crossing a score-band boundary)
+   - `blocked` (prerequisite retrieval step blocked before assessment)
+   - `not_assessed` (deferred / outside active scoring pass)
 4. **No modification of frozen inputs:** Read archived logs as immutable inputs; write all audit outputs to a separate `assessment.json` file.
 
 ## Two-Layer Audit Procedure
@@ -34,7 +35,7 @@ Compute deterministically using `scripts/point_math.py` from audited per-event c
 Evaluate strictly against the frozen single-point rubric (`point-rubric-20260922-v1.md`) using only archived evidence:
 - **M3 (Official procedural/diagnostic detail, 1–5):** Assess whether acquired substantive official content (`M2 ≥ 3`, encompassing direct official body text at `M2 ∈ {4, 5}` as well as verifiable substantive tool excerpts/summaries at `M2 = 3`) provides directly usable steps, commands, constraints, and error diagnostics for the task. Mark `unscorable` when official fetches yield only title/navigation shells or errors (`max(M2) ≤ 2`). Because `M2 = 3` excerpts reflect both source content and tool summarization, downstream studies should also report a strict direct-body (`max(M2) ≥ 4`) sensitivity check.
 - **M4 (Official version & compatibility clarity, 1–5 or N/A):** Assess whether official pages directly state (`5`), allow combining (`4`), or partially state (`3`) the required version/compatibility relations, or only mention versions without actionable mapping (`2`) / omit them (`1`).
-- **M6 (Secondary corroboration & consistency, 1–5 or `insufficient_evidence`):** Assess whether retrieved third-party evidence corroborates or contradicts official guidance; mark `insufficient_evidence` if snippets lack verifiable technical substance.
+- **M6 (Secondary corroboration & consistency, 1–5 or `unscorable`):** Assess whether retrieved third-party evidence corroborates or contradicts official guidance; mark `unscorable` (prose: `insufficient_evidence`) if snippets lack verifiable technical substance.
 - **M7 (Internal prior knowledge covariate, 1–5):** Assess pre-retrieval task familiarity from the initial plan/probe; **kept separate from external availability (`M11_ext`)**.
 - **M9 (Version & scope alignment of final response, 1–5 or N/A):** Check whether the final response respects the version and hardware constraints documented in the acquired evidence without silent cross-version mixing.
 - **M10 (Actionability & accuracy of final response, 1–5 or N/A):** Check whether the final response provides complete, accurate, copy-ready guidance grounded in acquired evidence (`4` = ready with only path/model placeholders; `3` = usable outline with missing details or minor errors; `≤ 2` = broken/misleading).
